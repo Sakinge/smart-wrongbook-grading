@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>登录 - AI智能批改平台</title>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+            min-height: 100vh; display: flex; align-items: center; justify-content: center;
+            background: linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 40%, #F0F9FF 100%);
+            padding: 20px;
+        }
+        .login-card {
+            width: 100%; max-width: 440px; background: #fff;
+            border-radius: 20px; padding: 48px 44px 40px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04), 0 20px 50px rgba(79,70,229,0.10);
+        }
+        .brand { text-align: center; margin-bottom: 36px; }
+        .brand .icon {
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 52px; height: 52px; background: #EEF2FF; border-radius: 14px;
+            font-size: 1.5rem; margin-bottom: 14px;
+        }
+        .brand h1 { font-size: 1.45rem; font-weight: 700; color: #1E293B; margin-bottom: 6px; }
+        .brand p { font-size: 0.88rem; color: #94A3B8; }
+        .tabs { display: flex; background: #F1F5F9; border-radius: 10px; padding: 4px; margin-bottom: 28px; }
+        .tab { flex: 1; text-align: center; padding: 10px 0; font-size: 0.9rem; font-weight: 500;
+            color: #64748B; cursor: pointer; border: none; background: none; border-radius: 8px;
+            transition: all 0.2s; font-family: inherit; }
+        .tab.active { color: #1E293B; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,0.06); }
+        .field { margin-bottom: 16px; }
+        .field input {
+            width: 100%; padding: 13px 16px; border: 1.5px solid #E2E8F0; border-radius: 12px;
+            font-size: 0.93rem; color: #1E293B; outline: none; transition: all 0.2s; font-family: inherit;
+            background: #F8FAFC;
+        }
+        .field input::placeholder { color: #94A3B8; }
+        .field input:focus { border-color: #4F46E5; box-shadow: 0 0 0 4px rgba(79,70,229,0.08); background: #fff; }
+        .error {
+            font-size: 0.82rem; color: #DC2626; padding: 10px 14px; background: #FEF2F2;
+            border-radius: 10px; margin-bottom: 16px; text-align: center;
+        }
+        .error.hidden { display: none; }
+        .btn {
+            width: 100%; padding: 14px; border: none; border-radius: 12px;
+            font-size: 0.95rem; font-weight: 600; cursor: pointer; transition: all 0.2s;
+            font-family: inherit; color: #fff; background: #4F46E5;
+        }
+        .btn:hover { background: #4338CA; box-shadow: 0 6px 20px rgba(79,70,229,0.25); }
+        .btn:active { transform: scale(0.98); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; box-shadow: none; }
+        .footer-text { text-align: center; margin-top: 22px; font-size: 0.8rem; color: #94A3B8; }
+        .footer-text a { color: #4F46E5; text-decoration: none; }
+        .form.hidden { display: none; }
+        .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.6s linear infinite; vertical-align: middle; margin-right: 6px; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+<div class="login-card">
+    <div class="brand">
+        <div class="icon">&#x1F393;</div>
+        <h1>AI 智能批改平台</h1>
+        <p>上传作业文档，AI 自动批改评分、整理错题、诊断薄弱点</p>
+    </div>
+
+    <div class="tabs">
+        <button class="tab active" onclick="switchTab('login')">登录</button>
+        <button class="tab" onclick="switchTab('register')">注册账号</button>
+    </div>
+
+    <form class="form" id="loginForm" onsubmit="handleLogin(event)">
+        <div class="field"><input type="text" id="loginUsername" placeholder="用户名" required autocomplete="username"></div>
+        <div class="field"><input type="password" id="loginPassword" placeholder="密码" required autocomplete="current-password"></div>
+        <div class="error hidden" id="loginError"></div>
+        <button type="submit" class="btn" id="loginBtn">登 录</button>
+    </form>
+
+    <form class="form hidden" id="registerForm" onsubmit="handleRegister(event)">
+        <div class="field"><input type="text" id="registerUsername" placeholder="用户名（3-20个字符）" required minlength="3" maxlength="20" autocomplete="username"></div>
+        <div class="field"><input type="password" id="registerPassword" placeholder="密码（至少6位）" required minlength="6" autocomplete="new-password"></div>
+        <div class="field"><input type="password" id="registerPassword2" placeholder="确认密码" required minlength="6" autocomplete="new-password"></div>
+        <div class="error hidden" id="registerError"></div>
+        <button type="submit" class="btn" id="registerBtn">注 册</button>
+    </form>
+
+    <p class="footer-text">使用即表示同意 <a href="#">服务条款</a> 和 <a href="#">隐私政策</a></p>
+</div>
+
+<script src="{{ url_for('static', filename='js/api.js') }}"></script>
+<script>
+function switchTab(name) {
+    document.querySelectorAll('.tab').forEach(t => {
+        t.classList.toggle('active', (name==='login' && t.textContent.includes('登录')) || (name==='register' && t.textContent.includes('注册')));
+    });
+    document.getElementById('loginForm').classList.toggle('hidden', name !== 'login');
+    document.getElementById('registerForm').classList.toggle('hidden', name !== 'register');
+    document.getElementById('loginError').classList.add('hidden');
+    document.getElementById('registerError').classList.add('hidden');
+}
+
+function setLoading(btn, loading) {
+    if (loading) { btn.disabled = true; btn.dataset.orig = btn.textContent; btn.innerHTML = '<span class="spinner"></span>处理中...'; }
+    else { btn.disabled = false; btn.textContent = btn.dataset.orig || btn.textContent; }
+}
+
+async function handleLogin(e) {
+    e.preventDefault();
+    const errEl = document.getElementById('loginError'), btn = document.getElementById('loginBtn');
+    errEl.classList.add('hidden'); setLoading(btn, true);
+    try {
+        const r = await API.login(document.getElementById('loginUsername').value.trim(), document.getElementById('loginPassword').value);
+        if (r.success) window.location.href = r.redirect || '/';
+        else { errEl.textContent = r.message || '登录失败'; errEl.classList.remove('hidden'); }
+    } catch (err) { errEl.textContent = err.message || '网络错误'; errEl.classList.remove('hidden'); }
+    finally { setLoading(btn, false); }
+}
+
+async function handleRegister(e) {
+    e.preventDefault();
+    const errEl = document.getElementById('registerError'), btn = document.getElementById('registerBtn');
+    errEl.classList.add('hidden');
+    const u = document.getElementById('registerUsername').value.trim();
+    const p = document.getElementById('registerPassword').value, p2 = document.getElementById('registerPassword2').value;
+    if (u.length < 3) { errEl.textContent = '用户名至少3个字符'; errEl.classList.remove('hidden'); return; }
+    if (p.length < 6) { errEl.textContent = '密码至少6位'; errEl.classList.remove('hidden'); return; }
+    if (p !== p2) { errEl.textContent = '两次密码不一致'; errEl.classList.remove('hidden'); return; }
+    setLoading(btn, true);
+    try {
+        const r = await API.register(u, p);
+        if (r.success) { const l = await API.login(u, p); if (l.success) window.location.href = l.redirect || '/'; }
+        else { errEl.textContent = r.message || '注册失败'; errEl.classList.remove('hidden'); }
+    } catch (err) { errEl.textContent = err.message || '网络错误'; errEl.classList.remove('hidden'); }
+    finally { setLoading(btn, false); }
+}
+
+document.addEventListener('keydown', e => { if (e.key==='Enter') { const f=document.querySelector('form:not(.hidden)'); if(f) f.dispatchEvent(new Event('submit')); } });
+</script>
+</body>
+</html>

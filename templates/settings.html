@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% block title %}设置 - AI智能批改平台{% endblock %}
+
+{% block content %}
+<div class="top-bar">
+    <div>
+        <h1 class="page-title">设置</h1>
+        <p class="page-subtitle">管理 API 配置、个人信息和数据</p>
+    </div>
+</div>
+
+<!-- API Configuration -->
+<div class="settings-section">
+    <h3>API 配置</h3>
+    <p class="section-desc">配置 AI 模型接口密钥。你的密钥将加密存储在本地，仅用于调用 AI 批改服务。</p>
+    <div class="form-group">
+        <label class="form-label" for="apiKey">API Key</label>
+        <div class="password-field">
+            <input type="password" id="apiKey" class="form-input" placeholder="请输入你的 API Key" autocomplete="off">
+            <button type="button" class="password-toggle" id="apiKeyToggle" onclick="togglePassword('apiKey', 'apiKeyToggle')">显示</button>
+        </div>
+        <p class="form-hint">支持 OpenAI / Anthropic / 国内大模型 API Key</p>
+    </div>
+    <button class="btn btn-primary" id="saveApiKeyBtn" onclick="saveApiKey()">
+        保存
+    </button>
+    <span id="apiKeyStatus" style="margin-left:12px; font-size:0.85rem;"></span>
+</div>
+
+<!-- Personal Info -->
+<div class="settings-section">
+    <h3>个人信息</h3>
+    <p class="section-desc">更新你的账户信息。如果不填写新密码，密码将保持不变。</p>
+    <div class="form-group">
+        <label class="form-label" for="profileUsername">用户名</label>
+        <input type="text" id="profileUsername" class="form-input" placeholder="{{ current_user.username }}" value="{{ current_user.username }}">
+    </div>
+    <div class="form-group">
+        <label class="form-label" for="profilePassword">新密码（可选）</label>
+        <div class="password-field">
+            <input type="password" id="profilePassword" class="form-input" placeholder="留空则不修改密码" autocomplete="new-password">
+            <button type="button" class="password-toggle" id="profilePwToggle" onclick="togglePassword('profilePassword', 'profilePwToggle')">显示</button>
+        </div>
+    </div>
+    <div class="form-group">
+        <label class="form-label" for="profilePassword2">确认新密码</label>
+        <input type="password" id="profilePassword2" class="form-input" placeholder="再次输入新密码" autocomplete="new-password">
+    </div>
+    <button class="btn btn-primary" id="updateProfileBtn" onclick="updateProfile()">
+        更新
+    </button>
+    <span id="profileStatus" style="margin-left:12px; font-size:0.85rem;"></span>
+</div>
+
+<!-- Data Management -->
+<div class="settings-section">
+    <h3>数据管理</h3>
+    <p class="section-desc">导出你的所有批改数据和错题记录，或清除所有数据。清除操作不可恢复，请谨慎操作。</p>
+    <div style="display:flex; gap:12px; flex-wrap:wrap;">
+        <button class="btn btn-outline" id="exportBtn" onclick="exportAllData()">
+            &#x1F4E5; 导出全部数据
+        </button>
+        <button class="btn btn-danger" id="clearDataBtn" onclick="clearAllData()">
+            &#x1F5D1; 清除所有数据
+        </button>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+    // Load existing settings
+    try {
+        const settings = await API.getSettings();
+        if (settings.success) {
+            const d = settings.data || settings;
+            if (d.api_key_masked) {
+                document.getElementById('apiKey').placeholder = d.api_key_masked;
+            }
+        }
+    } catch (err) {
+        console.error('Failed to load settings:', err);
+    }
+});
+
+function togglePassword(inputId, toggleId) {
+    const input = document.getElementById(inputId);
+    const toggle = document.getElementById(toggleId);
+    if (input.type === 'password') {
+        input.type = 'text';
+        toggle.textContent = '隐藏';
+    } else {
+        input.type = 'password';
+        toggle.textContent = '显示';
+    }
+}
+
+async function saveApiKey() {
+    const apiKey = document.getElementById('apiKey').value.trim();
+    const statusEl = document.getElementById('apiKeyStatus');
+    const btn = document.getElementById('saveApiKeyBtn');
+
+    if (!apiKey) {
+        statusEl.textContent = '请输入 API Key';
+        statusEl.style.color = 'var(--danger)';
+        return;
+    }
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner" style="width:16px;height:16px;border-width:2px;display:inline-block;margin-right:6px;border-top-color:#fff;"></span> 保存中...';
+    statusEl.textContent = '';
+
+    try {
+        const result = await API.saveApiKey(apiKey);
+        if (result.success) {
+            statusEl.textContent = '✓ API Key 已保存';
+            statusEl.style.color = 'var(--success)';
+            document.getElementById('apiKey').value = '';
+            document.getElementById('apiKey').placeholder = 'API Key 已设置 (已加密存储)';
+            showToast('API Key 保存成功', 'success');
+        } else {
+            statusEl.textContent = result.message || '保存失败';
+            statusEl.style.color = 'var(--danger)';
+        }
+    } catch (err) {
+        statusEl.textContent = err.message || '保存失败';
+        statusEl.style.color = 'var(--danger)';
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '保存';
+    }
+}
+
+async function updateProfile() {
+    const username = document.getElementById('profileUsername').value.trim();
+    const password = document.getElementById('profilePassword').value;
+    const password2 = document.getElementById('profilePassword2').value;
+    const statusEl = document.getElementById('profileStatus');
+    const btn = document.getElementById('updateProfileBtn');
+
+    if (!username || username.length < 3) {
+        statusEl.textContent = '用户名至少需要3个字符';
+        statusEl.style.color = 'var(--danger)';
+        return;
+    }
+
+    if (password && password.length < 6) {
+        statusEl.textContent = '新密码至少需要6位';
+        statusEl.style.color = 'var(--danger)';
+        return;
+    }
+
+    if (password && password !== password2) {
+        statusEl.textContent = '两次输入的密码不一致';
+        statusEl.style.color = 'var(--danger)';
+        return;
+    }
+
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner" style="width:16px;height:16px;border-width:2px;display:inline-block;margin-right:6px;border-top-color:#fff;"></span> 更新中...';
+    statusEl.textContent = '';
+
+    const payload = { username: username };
+    if (password) payload.password = password;
+
+    try {
+        const result = await API.updateProfile(payload);
+        if (result.success) {
+            statusEl.textContent = '✓ 个人信息已更新';
+            statusEl.style.color = 'var(--success)';
+            document.getElementById('profilePassword').value = '';
+            document.getElementById('profilePassword2').value = '';
+            showToast('个人信息更新成功', 'success');
+        } else {
+            statusEl.textContent = result.message || '更新失败';
+            statusEl.style.color = 'var(--danger)';
+        }
+    } catch (err) {
+        statusEl.textContent = err.message || '更新失败';
+        statusEl.style.color = 'var(--danger)';
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '更新';
+    }
+}
+
+async function exportAllData() {
+    const btn = document.getElementById('exportBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner" style="width:16px;height:16px;border-width:2px;display:inline-block;margin-right:6px;"></span> 导出中...';
+
+    try {
+        const result = await API.exportData();
+        if (result.success) {
+            // If a download URL is provided, trigger download
+            if (result.download_url) {
+                window.open(result.download_url, '_blank');
+            }
+            showToast('数据导出成功', 'success');
+        } else {
+            showToast(result.message || '导出失败', 'error');
+        }
+    } catch (err) {
+        showToast(err.message || '导出失败', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '&#x1F4E5; 导出全部数据';
+    }
+}
+
+async function clearAllData() {
+    const confirmed = await showConfirm('确定要清除所有数据吗？此操作不可恢复，包括所有批改记录和错题数据。');
+    if (!confirmed) return;
+
+    const btn = document.getElementById('clearDataBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner" style="width:16px;height:16px;border-width:2px;display:inline-block;margin-right:6px;border-top-color:#fff;"></span> 清除中...';
+
+    try {
+        const result = await API.clearData();
+        if (result.success) {
+            showToast('所有数据已清除', 'success');
+        } else {
+            showToast(result.message || '清除失败', 'error');
+        }
+    } catch (err) {
+        showToast(err.message || '清除失败', 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '&#x1F5D1; 清除所有数据';
+    }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% block title %}错题本 - AI智能批改平台{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width:1100px;">
+
+<div style="margin-bottom:20px;">
+    <h1 class="page-title" style="font-size:1.6rem;margin-bottom:4px;">📖 错题本</h1>
+    <p class="page-subtitle" style="color:var(--text-muted);">查看每道错题的AI深度分析，理解错误根源</p>
+</div>
+
+<!-- Filter Bar -->
+<div class="filter-bar" style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:20px;">
+    <div id="subjectTabs" style="display:flex;gap:4px;flex-wrap:wrap;">
+        <button class="btn btn-sm active" data-subject="" onclick="filterSubject('')" style="font-size:0.8rem;">全部</button>
+        <button class="btn btn-sm btn-outline" data-subject="数学" onclick="filterSubject('数学')" style="font-size:0.8rem;">数学</button>
+        <button class="btn btn-sm btn-outline" data-subject="英语" onclick="filterSubject('英语')" style="font-size:0.8rem;">英语</button>
+        <button class="btn btn-sm btn-outline" data-subject="语文" onclick="filterSubject('语文')" style="font-size:0.8rem;">语文</button>
+        <button class="btn btn-sm btn-outline" data-subject="物理" onclick="filterSubject('物理')" style="font-size:0.8rem;">物理</button>
+        <button class="btn btn-sm btn-outline" data-subject="通用" onclick="filterSubject('通用')" style="font-size:0.8rem;">通用</button>
+    </div>
+    <div style="flex:1;min-width:200px;">
+        <input type="text" id="searchInput" placeholder="🔍 搜索错题..." oninput="debounceSearch()" style="width:100%;padding:8px 14px;border:1px solid var(--border-light);border-radius:8px;font-size:0.9rem;">
+    </div>
+    <select id="statusFilter" onchange="loadList()" style="padding:8px 12px;border:1px solid var(--border-light);border-radius:8px;font-size:0.85rem;">
+        <option value="">全部状态</option>
+        <option value="未掌握">未掌握</option>
+        <option value="已掌握">已掌握</option>
+    </select>
+</div>
+
+<!-- Grid -->
+<div id="gridArea"></div>
+<div id="pagination" style="text-align:center;margin-top:16px;"></div>
+
+<!-- Detail Drawer -->
+<div id="overlay" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.5);z-index:200;" onclick="closeDrawer()"></div>
+<div id="drawer" style="display:none;position:fixed;top:0;right:0;bottom:0;width:540px;max-width:95vw;background:#fff;z-index:201;overflow-y:auto;padding:32px;box-shadow:-8px 0 30px rgba(0,0,0,0.15);"></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentPage = 1, currentSubject = '', currentStatus = '', searchTimer = null;
+
+function filterSubject(s) {
+    currentSubject = s; currentPage = 1;
+    document.querySelectorAll('#subjectTabs button').forEach(b => {
+        b.className = (b.dataset.subject === s) ? 'btn btn-sm active' : 'btn btn-sm btn-outline';
+        if (s === '' && b.dataset.subject === '') b.className = 'btn btn-sm active';
+    });
+    loadList();
+}
+
+function debounceSearch() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => { currentPage = 1; loadList(); }, 400);
+}
+
+document.addEventListener('DOMContentLoaded', loadList);
+document.addEventListener('keydown', e => { if (e.key==='Escape') closeDrawer(); });
+
+async function loadList() {
+    currentStatus = document.getElementById('statusFilter').value;
+    const search = document.getElementById('searchInput').value.trim();
+    const params = { page: currentPage, per_page: 12 };
+    if (currentSubject) params.subject = currentSubject;
+    if (currentStatus) params.status = currentStatus;
+
+    try {
+        let data;
+        if (search) {
+            data = await API.searchWrong(search);
+        } else {
+            data = await API.listWrong(params);
+        }
+
+        if (!data.success || !data.items || data.items.length === 0) {
+            document.getElementById('gridArea').innerHTML = `
+                <div style="text-align:center;padding:60px 20px;">
+                    <div style="font-size:3rem;">🎉</div>
+                    <p style="font-size:1.1rem;margin-top:12px;">${search ? '没有匹配的错题' : '还没有错题记录'}</p>
+                    <p style="color:var(--text-muted);margin-bottom:20px;">${search ? '试试其他关键词' : '去批改一份作业，错题会自动收录'}</p>
+                    ${!search ? '<a href="/grading" class="btn btn-primary">去批改</a>' : ''}
+                </div>`;
+            document.getElementById('pagination').innerHTML = '';
+            return;
+        }
+
+        document.getElementById('gridArea').innerHTML = data.items.map(item => {
+            const tags = (item.ai_tags || '').split(/[,，]/).filter(Boolean);
+            const isMastered = item.mastery_status === '已掌握';
+            const title = item.title || '无题目内容';
+            return `
+            <div class="card wq-item" onclick="openDrawer(${item.id})" style="cursor:pointer;margin-bottom:10px;border-left:4px solid ${isMastered?'var(--success)':'var(--danger)'};">
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px;">
+                    <div style="flex:1;min-width:200px;">
+                        <strong style="font-size:0.95rem;">${escapeHtml(title.substring(0, 100))}${title.length>100?'...':''}</strong>
+                        <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;">
+                            <span class="badge badge-warning" style="font-size:0.7rem;">${escapeHtml(item.subject||'通用')}</span>
+                            ${tags.slice(0,4).map(t => `<span class="badge" style="background:var(--primary-light);color:var(--primary);font-size:0.7rem;">${escapeHtml(t.trim())}</span>`).join('')}
+                        </div>
+                    </div>
+                    <div style="text-align:right;flex-shrink:0;">
+                        <span class="badge ${isMastered?'badge-success':'badge-danger'}">${item.mastery_status||'未掌握'}</span>
+                        <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">${formatDate(item.created_time)}</div>
+                    </div>
+                </div>
+            </div>`;
+        }).join('');
+
+        // Pagination
+        let pag = '';
+        if (data.pages > 1) {
+            for (let p=1; p<=data.pages; p++) {
+                pag += `<button class="btn btn-sm ${p===data.page?'btn-primary':'btn-outline'}" onclick="currentPage=${p};loadList()">${p}</button> `;
+            }
+        }
+        document.getElementById('pagination').innerHTML = pag;
+    } catch (err) {
+        document.getElementById('gridArea').innerHTML = `<p style="color:var(--danger);text-align:center;">加载失败: ${err.message}</p>`;
+    }
+}
+
+async function openDrawer(id) {
+    document.getElementById('overlay').style.display = 'block';
+    const drawer = document.getElementById('drawer');
+    drawer.style.display = 'block';
+    drawer.innerHTML = '<div style="text-align:center;padding:40px;"><div class="spinner"></div></div>';
+
+    try {
+        const resp = await API.getWrong(id);
+        if (!resp.success) { drawer.innerHTML = `<p style="color:var(--danger)">${resp.message}</p>`; return; }
+
+        // API returns {success, data: {...}} where data has flat fields
+        const d = resp.data || resp;
+        // Tags may be array (tags) or string (ai_tags)
+        let tags = d.tags || [];
+        if (!Array.isArray(tags) && d.ai_tags) {
+            tags = d.ai_tags.split(/[,，]/).filter(Boolean);
+        } else if (!Array.isArray(tags) && typeof tags === 'string') {
+            tags = tags.split(/[,，]/).filter(Boolean);
+        }
+        const isMastered = d.mastery_status === '已掌握';
+
+        drawer.innerHTML = `
+            <button onclick="closeDrawer()" style="position:absolute;top:16px;right:16px;background:none;border:none;font-size:1.5rem;cursor:pointer;color:var(--text-muted);">&times;</button>
+
+            <h3 style="margin-bottom:4px;">错题详情</h3>
+            <span class="badge badge-warning" style="margin-bottom:16px;">${escapeHtml(d.subject||'通用')}</span>
+
+            <div style="margin-bottom:20px;padding:16px;background:var(--content-bg);border-radius:8px;line-height:1.8;">
+                <strong>题目：</strong>${escapeHtml(d.title||d.question_text||'')}
+            </div>
+
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px;">
+                <div style="padding:14px;background:var(--danger-light);border-radius:8px;border:1px solid #FECACA;">
+                    <div style="font-size:0.8rem;color:var(--danger);font-weight:600;margin-bottom:4px;">❌ 学生答案</div>
+                    <div style="font-size:0.9rem;">${escapeHtml(d.student_answer||'无')}</div>
+                </div>
+                <div style="padding:14px;background:var(--success-light);border-radius:8px;border:1px solid #A7F3D0;">
+                    <div style="font-size:0.8rem;color:var(--success);font-weight:600;margin-bottom:4px;">✅ 正确答案</div>
+                    <div style="font-size:0.9rem;">${escapeHtml(d.reference_answer||'无')}</div>
+                </div>
+            </div>
+
+            ${d.score !== null && d.score !== undefined ? `<p style="margin-bottom:12px;"><strong>得分：</strong> <span style="font-size:1.2rem;color:var(--danger);font-weight:700;">${d.score}</span> / 100</p>` : ''}
+
+            ${d.error_reason ? `
+            <div style="margin-bottom:16px;padding:16px;background:#FFF7ED;border-radius:8px;border:1px solid #FED7AA;">
+                <strong style="color:#C2410C;">🔍 错误分析</strong>
+                <p style="margin-top:6px;line-height:1.8;font-size:0.9rem;">${escapeHtml(d.error_reason)}</p>
+            </div>` : ''}
+
+            ${d.review_suggestion ? `
+            <div style="margin-bottom:16px;padding:16px;background:var(--primary-light);border-radius:8px;border:1px solid #C7D2FE;">
+                <strong style="color:var(--primary);">💡 复习建议</strong>
+                <p style="margin-top:6px;line-height:1.8;font-size:0.9rem;">${escapeHtml(d.review_suggestion)}</p>
+            </div>` : ''}
+
+            ${tags.length ? `
+            <div style="margin-bottom:16px;">
+                <strong>🏷️ 知识点标签</strong>
+                <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+                    ${tags.map(t => `<span class="badge" style="background:var(--primary-light);color:var(--primary);">${escapeHtml(typeof t==='string'?t.trim():t)}</span>`).join('')}
+                </div>
+            </div>` : ''}
+
+            ${d.feedback ? `
+            <div style="margin-bottom:16px;padding:12px;background:var(--content-bg);border-radius:8px;">
+                <strong>📝 AI评语：</strong><span style="font-size:0.9rem;">${escapeHtml(d.feedback)}</span>
+            </div>` : ''}
+
+            <div style="margin-top:20px;display:flex;gap:10px;">
+                ${!isMastered ? `<button class="btn btn-success" onclick="markMastered(${d.id})">✅ 标记已掌握</button>`
+                    : '<span class="badge badge-success" style="font-size:0.9rem;padding:10px 16px;">✅ 已掌握</span>'}
+                <button class="btn btn-outline" onclick="closeDrawer()">关闭</button>
+            </div>`;
+    } catch (err) {
+        drawer.innerHTML = `<p style="color:var(--danger)">加载失败: ${err.message}</p>`;
+    }
+}
+
+function closeDrawer() {
+    document.getElementById('overlay').style.display = 'none';
+    document.getElementById('drawer').style.display = 'none';
+}
+
+async function markMastered(id) {
+    try {
+        await API.markMastered(id);
+        showToast('已标记为掌握！继续保持 👍', 'success');
+        closeDrawer();
+        loadList();
+    } catch (err) {
+        showToast(err.message, 'error');
+    }
+}
+
+function escapeHtml(s) { const d=document.createElement('div'); d.textContent=s||''; return d.innerHTML; }
+</script>
+{% endblock %}

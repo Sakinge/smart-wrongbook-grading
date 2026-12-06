@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}AI智能批改平台{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    {% block head %}{% endblock %}
+</head>
+<body>
+    {% if current_user.is_authenticated %}
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <a href="/" class="sidebar-logo">📚 智能批改</a>
+        </div>
+        <nav class="sidebar-nav">
+            <a href="/" class="nav-item {{ 'active' if request.path == '/' }}">
+                <span class="nav-icon">📊</span> 工作台
+            </a>
+            <a href="/grading" class="nav-item {{ 'active' if request.path == '/grading' }}">
+                <span class="nav-icon">✏️</span> 批改中心
+            </a>
+            <a href="/wrongbook" class="nav-item {{ 'active' if request.path == '/wrongbook' }}">
+                <span class="nav-icon">📖</span> 错题本
+            </a>
+            <a href="/analysis" class="nav-item {{ 'active' if request.path == '/analysis' }}">
+                <span class="nav-icon">📈</span> 学习分析
+            </a>
+            <a href="/settings" class="nav-item {{ 'active' if request.path == '/settings' }}">
+                <span class="nav-icon">⚙️</span> 设置
+            </a>
+        </nav>
+        <div class="sidebar-footer">
+            <div class="user-menu" onclick="toggleUserMenu()">
+                <div class="user-avatar">{{ current_user.username[0].upper() }}</div>
+                <span class="user-name">{{ current_user.username }}</span>
+                <span class="user-arrow">▾</span>
+            </div>
+            <div class="user-dropdown" id="userDropdown">
+                <a href="/settings">个人设置</a>
+                <a href="#" onclick="handleLogout()">退出登录</a>
+            </div>
+        </div>
+    </aside>
+    {% endif %}
+    <main class="main-content">
+        {% block content %}{% endblock %}
+    </main>
+    <div id="toastContainer"></div>
+    <div id="confirmContainer"></div>
+    <script src="{{ url_for('static', filename='js/api.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

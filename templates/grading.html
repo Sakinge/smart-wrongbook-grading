@@ -1,0 +1,371 @@
+{% extends "base.html" %}
+{% block title %}批改中心 - AI智能批改平台{% endblock %}
+
+{% block content %}
+<div class="container" style="max-width:1100px">
+
+<!-- Module Tabs -->
+<div class="tabs" style="margin-bottom:28px;">
+    <button class="tab active" onclick="switchModule('grade')">📝 批改作业</button>
+    <button class="tab" onclick="switchModule('wrong')">📋 错题收录</button>
+</div>
+
+<!-- ==================== Module 1: 批改作业 ==================== -->
+<div id="moduleGrade">
+    <div class="card card-lg">
+        <h2 style="margin-bottom:4px;">上传作业文档，一键批改</h2>
+        <p style="color:var(--text-muted);margin-bottom:20px;">支持 PDF / Word 文档，AI自动识别题目、判断正误、生成错题本</p>
+
+        <!-- Subject + Upload -->
+        <div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap;">
+            <select id="subject" style="width:140px;padding:10px 14px;border:1px solid var(--border-light);border-radius:8px;font-size:0.95rem;">
+                <option value="数学">数学</option><option value="语文">语文</option><option value="英语">英语</option>
+                <option value="物理">物理</option><option value="化学">化学</option><option value="生物">生物</option>
+                <option value="通用">通用</option>
+            </select>
+        </div>
+
+        <div class="upload-zone" id="uploadZone" style="min-height:160px;">
+            <span class="upload-icon">📄</span>
+            <p class="upload-text">拖拽文件到此处或点击上传</p>
+            <p class="upload-hint">支持 PDF / Word 文档，单文件最大 50MB</p>
+            <input type="file" accept=".pdf,.docx" id="fileInput" onchange="onFileSelected(this)">
+        </div>
+
+        <div id="fileInfo" style="display:none;margin-top:12px;padding:12px;background:var(--primary-light);border-radius:8px;font-size:0.9rem;"></div>
+
+        <div style="margin-top:20px;text-align:center;">
+            <button class="btn btn-primary btn-lg" id="btnGrade" onclick="startOneShot()" disabled>
+                🤖 开始批改
+            </button>
+        </div>
+    </div>
+
+    <!-- Loading -->
+    <div id="loadingArea" style="display:none;text-align:center;padding:40px;">
+        <div class="spinner" style="width:40px;height:40px;border-width:4px;"></div>
+        <p style="margin-top:16px;color:var(--text-muted);">AI 正在批改中，请稍候...</p>
+    </div>
+
+    <!-- Results -->
+    <div id="resultArea" style="display:none;">
+        <!-- Summary -->
+        <div class="stats-grid" id="statsGrid"></div>
+
+        <!-- Results list -->
+        <div class="card" style="margin-top:16px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                <h3>📋 批改详情</h3>
+                <div style="display:flex;gap:8px;">
+                    <button class="btn btn-sm btn-outline" onclick="window.print()">🖨️ 打印</button>
+                    <button class="btn btn-sm btn-outline" onclick="location.reload()">🔄 重新批改</button>
+                </div>
+            </div>
+            <div id="resultsList"></div>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== Module 2: 处理错题 ==================== -->
+<div id="moduleWrong" style="display:none;">
+    <div class="card card-lg">
+        <h2 style="margin-bottom:4px;">错题收录</h2>
+        <p style="color:var(--text-muted);margin-bottom:20px;">手动录入或上传错题文档，AI 深入分析错误原因</p>
+
+        <!-- Input method toggle -->
+        <div style="display:flex;gap:8px;margin-bottom:20px;">
+            <button class="btn btn-sm active" id="btnManual" onclick="toggleWrongMode('manual')" style="font-size:0.8rem;">✏️ 手动录入</button>
+            <button class="btn btn-sm btn-outline" id="btnUpload" onclick="toggleWrongMode('upload')" style="font-size:0.8rem;">📄 上传文档</button>
+        </div>
+
+        <!-- Upload mode -->
+        <div id="wrongUploadMode" style="display:none;">
+            <div class="upload-zone" id="wrongUploadZone" style="min-height:120px;">
+                <span class="upload-icon">📄</span>
+                <p class="upload-text">拖拽错题文档或点击上传</p>
+                <p class="upload-hint">支持 PDF / Word 文档</p>
+                <input type="file" accept=".pdf,.docx" id="wrongFileInput" onchange="onWrongFileSelected(this)">
+            </div>
+            <div id="wrongFileInfo" style="display:none;margin-top:8px;padding:10px;background:var(--primary-light);border-radius:6px;font-size:0.85rem;"></div>
+            <div style="margin-top:16px;text-align:center;">
+                <button class="btn btn-primary" id="btnWrongUpload" onclick="uploadWrongDoc()" disabled>🤖 上传并分析</button>
+            </div>
+        </div>
+
+        <!-- Manual mode -->
+        <div id="wrongManualMode">
+        <form id="wrongForm" onsubmit="handleWrongSubmit(event)">
+            <div class="form-group">
+                <label>学科</label>
+                <select id="wrongSubject" style="padding:10px 14px;border:1px solid var(--border-light);border-radius:8px;">
+                    <option value="数学">数学</option><option value="语文">语文</option><option value="英语">英语</option>
+                    <option value="通用">通用</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>题目内容 <span style="color:var(--danger)">*</span></label>
+                <textarea id="wrongTitle" rows="3" placeholder="请输入完整的题目内容..." required></textarea>
+            </div>
+            <div class="form-group">
+                <label>你的答案 <span style="color:var(--danger)">*</span></label>
+                <textarea id="wrongStudentAnswer" rows="2" placeholder="你写的答案..." required></textarea>
+            </div>
+            <div class="form-group">
+                <label>正确答案（可选）</label>
+                <textarea id="wrongCorrectAnswer" rows="2" placeholder="如果知道正确答案可以填上..."></textarea>
+            </div>
+            <div class="form-group">
+                <label>你的错误描述（可选）</label>
+                <textarea id="wrongDesc" rows="2" placeholder="描述你是怎么错的..."></textarea>
+            </div>
+            <button type="submit" class="btn btn-primary" id="btnWrongSubmit">🤖 AI分析错题</button>
+        </form>
+        </div><!-- end wrongManualMode -->
+
+    <div id="wrongResultArea" style="display:none;">
+        <div class="card result-card" id="wrongResultCard"></div>
+        <div style="text-align:center;margin-top:16px;">
+            <button class="btn btn-outline" onclick="resetWrongForm()">🔄 再录一题</button>
+            <a href="/wrongbook" class="btn btn-primary">📖 查看错题本</a>
+        </div>
+    </div>
+
+    <div id="wrongLoading" style="display:none;text-align:center;padding:40px;">
+        <div class="spinner" style="width:36px;height:36px;border-width:3px;"></div>
+        <p style="margin-top:12px;color:var(--text-muted);">AI 正在分析...</p>
+    </div>
+</div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/upload.js') }}"></script>
+<script>
+// ── Module switching ──
+function switchModule(name) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    event.target.classList.add('active');
+    document.getElementById('moduleGrade').style.display = name==='grade'?'block':'none';
+    document.getElementById('moduleWrong').style.display = name==='wrong'?'block':'none';
+}
+
+// ── Wrong module: toggle manual/upload ──
+let wrongMode = 'manual';
+function toggleWrongMode(mode) {
+    wrongMode = mode;
+    document.getElementById('btnManual').className = mode==='manual'?'btn btn-sm active':'btn btn-sm btn-outline';
+    document.getElementById('btnUpload').className = mode==='upload'?'btn btn-sm active':'btn btn-sm btn-outline';
+    document.getElementById('wrongManualMode').style.display = mode==='manual'?'block':'none';
+    document.getElementById('wrongUploadMode').style.display = mode==='upload'?'block':'none';
+}
+
+let wrongFile = null;
+function onWrongFileSelected(input) {
+    if (input.files.length > 0) {
+        wrongFile = input.files[0];
+        document.getElementById('wrongFileInfo').style.display = 'block';
+        document.getElementById('wrongFileInfo').innerHTML = `📎 ${wrongFile.name} (${(wrongFile.size/1024).toFixed(1)} KB)`;
+        document.getElementById('btnWrongUpload').disabled = false;
+    }
+}
+
+async function uploadWrongDoc() {
+    if (!wrongFile) return;
+    const btn = document.getElementById('btnWrongUpload');
+    btn.disabled = true; btn.textContent = '上传分析中...';
+    const fd = new FormData(); fd.append('file', wrongFile);
+    try {
+        const r = await fetch('/api/wrongbook/add-doc', { method: 'POST', body: fd });
+        const d = await r.json();
+        if (d.success) {
+            document.getElementById('wrongResultArea').style.display = 'block';
+            document.getElementById('wrongResultCard').innerHTML = `<h3 style="color:var(--success);">✅ 文档分析完成</h3><p>收录了 <strong>${d.count||0}</strong> 道错题</p><p style="color:var(--text-muted);">${d.summary||''}</p>`;
+        } else {
+            showToast(d.message||'分析失败', 'error');
+        }
+    } catch(err) { showToast('网络错误: '+err.message, 'error'); }
+    btn.disabled = false; btn.textContent = '上传并分析';
+}
+
+// Drag-drop for wrong upload zone
+const wzone = document.getElementById('wrongUploadZone');
+if (wzone) {
+    wzone.addEventListener('dragover', e => { e.preventDefault(); wzone.classList.add('dragover'); });
+    wzone.addEventListener('dragleave', () => wzone.classList.remove('dragover'));
+    wzone.addEventListener('drop', e => {
+        e.preventDefault(); wzone.classList.remove('dragover');
+        if (e.dataTransfer.files.length > 0) {
+            document.getElementById('wrongFileInput').files = e.dataTransfer.files;
+            onWrongFileSelected(document.getElementById('wrongFileInput'));
+        }
+    });
+    wzone.addEventListener('click', () => document.getElementById('wrongFileInput').click());
+}
+
+// ── Module 1: One-shot grading ──
+let selectedFile = null;
+
+function onFileSelected(input) {
+    if (input.files.length > 0) {
+        selectedFile = input.files[0];
+        const info = document.getElementById('fileInfo');
+        info.style.display = 'block';
+        info.innerHTML = `📎 <strong>${selectedFile.name}</strong> (${(selectedFile.size/1024).toFixed(1)} KB)`;
+        document.getElementById('btnGrade').disabled = false;
+    }
+}
+
+// Drag & drop
+const dropZone = document.getElementById('uploadZone');
+if (dropZone) {
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', e => {
+        e.preventDefault(); dropZone.classList.remove('dragover');
+        const dt = e.dataTransfer;
+        if (dt.files.length > 0) {
+            const input = document.getElementById('fileInput');
+            input.files = dt.files;
+            onFileSelected(input);
+        }
+    });
+    dropZone.addEventListener('click', () => document.getElementById('fileInput').click());
+}
+
+async function startOneShot() {
+    if (!selectedFile) { showToast('请先选择文件', 'error'); return; }
+
+    // Show loading
+    document.getElementById('loadingArea').style.display = 'block';
+    document.getElementById('resultArea').style.display = 'none';
+    document.getElementById('btnGrade').disabled = true;
+
+    const fd = new FormData();
+    fd.append('file', selectedFile);
+    fd.append('subject', document.getElementById('subject').value);
+
+    try {
+        const result = await fetch('/api/grading/one-shot', { method: 'POST', body: fd });
+        const data = await result.json();
+        document.getElementById('loadingArea').style.display = 'none';
+
+        if (!data.success) {
+            showToast(data.message || '批改失败', 'error');
+            document.getElementById('btnGrade').disabled = false;
+            return;
+        }
+        renderResults(data);
+    } catch (err) {
+        document.getElementById('loadingArea').style.display = 'none';
+        showToast('网络错误: ' + err.message, 'error');
+        document.getElementById('btnGrade').disabled = false;
+    }
+}
+
+function renderResults(data) {
+    document.getElementById('resultArea').style.display = 'block';
+    const s = data.summary || {};
+    const total = s.total || data.total_questions || 0;
+    const correct = s.correct || 0;
+    const wrong = s.wrong || (total - correct);
+    const accuracy = s.accuracy || (total > 0 ? Math.round(correct/total*100) : 0);
+
+    // Stats
+    document.getElementById('statsGrid').innerHTML = `
+        <div class="stat-card"><div class="stat-value" style="color:var(--primary)">${total}</div><div class="stat-label">总题数</div></div>
+        <div class="stat-card"><div class="stat-value" style="color:var(--success)">${accuracy}%</div><div class="stat-label">正确率</div></div>
+        <div class="stat-card"><div class="stat-value" style="color:var(--success)">${correct}</div><div class="stat-label">正确</div></div>
+        <div class="stat-card"><div class="stat-value" style="color:var(--danger)">${wrong}</div><div class="stat-label">错误（已入错题本）</div></div>`;
+
+    // Results list
+    const results = data.results || [];
+    document.getElementById('resultsList').innerHTML = results.map((r, i) => {
+        const isCorrect = r.is_correct;
+        const icon = isCorrect ? '✅' : '❌';
+        const bg = isCorrect ? 'var(--success-light)' : 'var(--danger-light)';
+        return `<div class="card" style="border-left:4px solid ${isCorrect?'var(--success)':'var(--danger)'};margin-bottom:12px;">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;">
+                <div style="flex:1;">
+                    <span style="font-weight:700;">${icon} 第${r.number||(i+1)}题</span>
+                    <span class="badge ${isCorrect?'badge-success':'badge-danger'}" style="margin-left:8px;">${isCorrect?'正确':'错误'}</span>
+                    ${r.knowledge_point ? `<span class="badge badge-warning" style="margin-left:4px;">${r.knowledge_point}</span>` : ''}
+                    <p style="margin-top:8px;font-size:0.95rem;">${r.title||''}</p>
+                    <div style="display:flex;gap:20px;margin-top:8px;font-size:0.9rem;">
+                        <span>📝 学生：<strong>${r.student_answer||'无'}</strong></span>
+                        <span>🎯 正确：<strong>${r.correct_answer||'无'}</strong></span>
+                    </div>
+                    ${r.explanation ? `<p style="margin-top:8px;color:var(--text-muted);font-size:0.85rem;">💡 ${r.explanation}</p>` : ''}
+                </div>
+            </div>
+            <div style="margin-top:8px;font-size:0.8rem;">
+                <button class="btn btn-sm btn-outline" onclick="editQuestion(this, ${i})" style="font-size:0.75rem;">✏️ 编辑</button>
+            </div>
+            <!-- Edit panel (hidden) -->
+            <div class="edit-panel" style="display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--border-light);">
+                <div class="form-group"><label style="font-size:0.8rem;">题目</label><textarea class="edit-title" rows="2" style="font-size:0.85rem;">${r.title||''}</textarea></div>
+                <div class="form-group"><label style="font-size:0.8rem;">学生答案</label><input class="edit-student" value="${r.student_answer||''}" style="font-size:0.85rem;"></div>
+                <div class="form-group"><label style="font-size:0.8rem;">正确答案</label><input class="edit-correct" value="${r.correct_answer||''}" style="font-size:0.85rem;"></div>
+            </div>
+        </div>`;
+    }).join('');
+
+    window.scrollTo({ top: document.getElementById('resultArea').offsetTop - 100, behavior: 'smooth' });
+}
+
+function editQuestion(btn, index) {
+    const panel = btn.closest('.card').querySelector('.edit-panel');
+    panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+}
+
+// ── Module 2: Wrong question ──
+async function handleWrongSubmit(e) {
+    e.preventDefault();
+    const data = {
+        subject: document.getElementById('wrongSubject').value,
+        title: document.getElementById('wrongTitle').value.trim(),
+        user_answer: document.getElementById('wrongStudentAnswer').value.trim(),
+        correct_answer: document.getElementById('wrongCorrectAnswer').value.trim(),
+        error_description: document.getElementById('wrongDesc').value.trim()
+    };
+    if (!data.title || !data.user_answer) { showToast('请填写题目和答案', 'error'); return; }
+
+    document.getElementById('wrongLoading').style.display = 'block';
+    document.getElementById('wrongResultArea').style.display = 'none';
+    document.getElementById('btnWrongSubmit').disabled = true;
+
+    try {
+        const r = await fetch('/api/wrongbook/add', {
+            method: 'POST', headers: {'Content-Type':'application/json'},
+            body: JSON.stringify(data)
+        });
+        const d = await r.json();
+        document.getElementById('wrongLoading').style.display = 'none';
+        document.getElementById('btnWrongSubmit').disabled = false;
+
+        if (d.success) {
+            document.getElementById('wrongResultArea').style.display = 'block';
+            document.getElementById('wrongResultCard').innerHTML = `
+                <h3 style="color:var(--success);margin-bottom:12px;">✅ 错题已分析入库</h3>
+                <p><strong>📌 标签：</strong> ${d.ai_tags||''}</p>
+                <p><strong>🔍 原因：</strong> ${d.error_reason||''}</p>
+                ${d.review_suggestion?`<p><strong>💡 建议：</strong> ${d.review_suggestion}</p>`:''}`;
+        } else {
+            showToast(d.message||'分析失败', 'error');
+        }
+    } catch(err) {
+        document.getElementById('wrongLoading').style.display = 'none';
+        document.getElementById('btnWrongSubmit').disabled = false;
+        showToast('网络错误: '+err.message, 'error');
+    }
+}
+
+function resetWrongForm() {
+    document.getElementById('wrongResultArea').style.display = 'none';
+    document.getElementById('wrongTitle').value = '';
+    document.getElementById('wrongStudentAnswer').value = '';
+    document.getElementById('wrongCorrectAnswer').value = '';
+    document.getElementById('wrongDesc').value = '';
+}
+</script>
+{% endblock %}

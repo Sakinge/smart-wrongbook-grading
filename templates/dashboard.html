@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}工作台 - AI智能批改平台{% endblock %}
+
+{% block content %}
+<div class="greeting">
+    <h2>你好，{{ current_user.username }} &#x1F44B;</h2>
+    <p class="greeting-date" id="todayDate"></p>
+</div>
+
+<!-- Quick Actions -->
+<div class="quick-actions">
+    <a href="/grading" class="quick-action">
+        <span class="quick-action-icon">&#x1F4DD;</span>
+        <div class="quick-action-text">
+            <div class="quick-action-title">上传批改</div>
+            <div class="quick-action-desc">拍照上传作业，AI自动批改</div>
+        </div>
+        <span class="quick-action-arrow">&#8594;</span>
+    </a>
+    <a href="/wrongbook" class="quick-action">
+        <span class="quick-action-icon">&#x1F4D6;</span>
+        <div class="quick-action-text">
+            <div class="quick-action-title">错题本</div>
+            <div class="quick-action-desc">查看和管理所有错题</div>
+        </div>
+        <span class="quick-action-arrow">&#8594;</span>
+    </a>
+    <a href="/analysis" class="quick-action">
+        <span class="quick-action-icon">&#x1F4CA;</span>
+        <div class="quick-action-text">
+            <div class="quick-action-title">学习报告</div>
+            <div class="quick-action-desc">查看学习分析和AI建议</div>
+        </div>
+        <span class="quick-action-arrow">&#8594;</span>
+    </a>
+</div>
+
+<!-- Stats Grid -->
+<div class="stats-grid" id="statsGrid">
+    <div class="stat-card stat-primary">
+        <div class="stat-label">总批改次数</div>
+        <div class="stat-value" id="statTotal">--</div>
+    </div>
+    <div class="stat-card stat-success">
+        <div class="stat-label">正确率</div>
+        <div class="stat-value" id="statAccuracy">--</div>
+    </div>
+    <div class="stat-card stat-danger">
+        <div class="stat-label">错题数</div>
+        <div class="stat-value" id="statWrong">--</div>
+    </div>
+    <div class="stat-card stat-warning">
+        <div class="stat-label">待复习</div>
+        <div class="stat-value" id="statPending">--</div>
+    </div>
+</div>
+
+<!-- Recent Records -->
+<div class="card" style="margin-bottom:24px;">
+    <div class="card-header">
+        <h3 class="card-title">最近批改记录</h3>
+        <a href="/grading" style="font-size:0.825rem;font-weight:500;">查看全部 &#8594;</a>
+    </div>
+    <div class="card-body" id="recentRecords">
+        <div class="empty-state">
+            <div class="empty-icon">&#x1F4CB;</div>
+            <div class="empty-title">暂无批改记录</div>
+            <div class="empty-desc">上传你的第一份作业开始批改吧</div>
+            <a href="/grading" class="btn btn-primary">去批改</a>
+        </div>
+    </div>
+</div>
+
+<!-- Daily Quote -->
+<div class="suggestion-panel" id="quotePanel">
+    <div class="suggestion-title">&#x1F4D6; 每日学习名言</div>
+    <p class="suggestion-text" id="quoteText" style="font-style:italic;font-size:1rem;"></p>
+    <p id="quoteAuthor" style="margin-top:8px;color:var(--text-muted);text-align:right;"></p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+    // Set today's date
+    const now = new Date();
+    const weekdays = ['日', '一', '二', '三', '四', '五', '六'];
+    document.getElementById('todayDate').textContent =
+        `今天是 ${now.getFullYear()}年${now.getMonth()+1}月${now.getDate()}日 星期${weekdays[now.getDay()]}`;
+
+    // Fetch overview data
+    try {
+        const overview = await API.getOverview();
+        if (overview.success) {
+            const d = overview.data || overview;
+            document.getElementById('statTotal').textContent = d.total_graded || 0;
+            document.getElementById('statAccuracy').textContent = (d.accuracy_rate != null ? d.accuracy_rate + '%' : '--');
+            document.getElementById('statWrong').textContent = d.wrong_count ?? '--';
+            document.getElementById('statPending').textContent = d.pending_review ?? '--';
+
+            // Render recent records (recent_sessions is at top level, not in data)
+            const records = overview.recent_sessions || d.recent_sessions || [];
+            const container = document.getElementById('recentRecords');
+            if (records.length > 0) {
+                container.innerHTML = records.slice(0, 5).map(r => {
+                    const scoreClass = (r.score >= 90) ? 'text-success' : (r.score >= 60 ? 'text-warning' : 'text-danger');
+                    const scoreDisplay = r.score != null ? r.score + '%' : '--';
+                    let statusBadge = '';
+                    if (r.status === 'completed') {
+                        statusBadge = '<span class="badge badge-success">已完成</span>';
+                    } else if (r.status === 'pending') {
+                        statusBadge = '<span class="badge badge-warning">待批改</span>';
+                    }
+                    return `<a href="/grading?session=${r.id || ''}" class="record-item">
+                        <span class="record-date">${formatDate(r.created_at)}</span>
+                        <span class="record-subject">${r.subject || '综合'}</span>
+                        <span class="record-score ${scoreClass}">${scoreDisplay}</span>
+                        ${statusBadge}
+                    </a>`;
+                }).join('');
+            }
+        }
+    } catch (err) {
+        console.error('Failed to load overview:', err);
+        // Stats remain as placeholder "--" which is fine for initial state
+    }
+
+    // Daily quote
+    const quotes = [
+        {text:'学而不思则罔，思而不学则殆。', author:'—— 孔子'},
+        {text:'天才就是百分之一的灵感加上百分之九十九的汗水。', author:'—— 爱迪生'},
+        {text:'学习知识要善于思考，思考，再思考。', author:'—— 爱因斯坦'},
+        {text:'不积跬步，无以至千里；不积小流，无以成江海。', author:'—— 荀子'},
+        {text:'教育的根是苦的，但果实是甜的。', author:'—— 亚里士多德'},
+        {text:'重复是学习之母。', author:'—— 狄慈根'},
+        {text:'知之为知之，不知为不知，是知也。', author:'—— 孔子'},
+        {text:'想象力比知识更重要。', author:'—— 爱因斯坦'},
+        {text:'书山有路勤为径，学海无涯苦作舟。', author:'—— 韩愈'},
+        {text:'温故而知新，可以为师矣。', author:'—— 孔子'},
+    ];
+    const q = quotes[Math.floor(Math.random() * quotes.length)];
+    document.getElementById('quoteText').textContent = '「' + q.text + '」';
+    document.getElementById('quoteAuthor').textContent = q.author;
+});
+</script>
+{% endblock %}
