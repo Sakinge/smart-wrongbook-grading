@@ -1,0 +1,146 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - AI Smart Grading Platform{% endblock %}
+
+{% block content %}
+<div class="greeting">
+    <h2>Hello, {{ current_user.username }} &#x1F44B;</h2>
+    <p class="greeting-date" id="todayDate"></p>
+</div>
+
+<!-- Quick Actions -->
+<div class="quick-actions">
+    <a href="/grading" class="quick-action">
+        <span class="quick-action-icon">&#x1F4DD;</span>
+        <div class="quick-action-text">
+            <div class="quick-action-title">Upload & Grade</div>
+            <div class="quick-action-desc">Upload homework for AI auto-grading</div>
+        </div>
+        <span class="quick-action-arrow">&#8594;</span>
+    </a>
+    <a href="/wrongbook" class="quick-action">
+        <span class="quick-action-icon">&#x1F4D6;</span>
+        <div class="quick-action-text">
+            <div class="quick-action-title">Wrongbook</div>
+            <div class="quick-action-desc">View and manage all wrong questions</div>
+        </div>
+        <span class="quick-action-arrow">&#8594;</span>
+    </a>
+    <a href="/analysis" class="quick-action">
+        <span class="quick-action-icon">&#x1F4CA;</span>
+        <div class="quick-action-text">
+            <div class="quick-action-title">Learning Report</div>
+            <div class="quick-action-desc">View learning analytics and AI advice</div>
+        </div>
+        <span class="quick-action-arrow">&#8594;</span>
+    </a>
+</div>
+
+<!-- Stats Grid -->
+<div class="stats-grid" id="statsGrid">
+    <div class="stat-card stat-primary">
+        <div class="stat-label">Total Graded</div>
+        <div class="stat-value" id="statTotal">--</div>
+    </div>
+    <div class="stat-card stat-success">
+        <div class="stat-label">Accuracy</div>
+        <div class="stat-value" id="statAccuracy">--</div>
+    </div>
+    <div class="stat-card stat-danger">
+        <div class="stat-label">Wrong Questions</div>
+        <div class="stat-value" id="statWrong">--</div>
+    </div>
+    <div class="stat-card stat-warning">
+        <div class="stat-label">Pending Review</div>
+        <div class="stat-value" id="statPending">--</div>
+    </div>
+</div>
+
+<!-- Recent Records -->
+<div class="card" style="margin-bottom:24px;">
+    <div class="card-header">
+        <h3 class="card-title">Recent Grading Records</h3>
+        <a href="/grading" style="font-size:0.825rem;font-weight:500;">View All &#8594;</a>
+    </div>
+    <div class="card-body" id="recentRecords">
+        <div class="empty-state">
+            <div class="empty-icon">&#x1F4CB;</div>
+            <div class="empty-title">No grading records yet</div>
+            <div class="empty-desc">Upload your first homework to start grading</div>
+            <a href="/grading" class="btn btn-primary">Start Grading</a>
+        </div>
+    </div>
+</div>
+
+<!-- Daily Quote -->
+<div class="suggestion-panel" id="quotePanel">
+    <div class="suggestion-title">&#x1F4D6; Daily Study Quote</div>
+    <p class="suggestion-text" id="quoteText" style="font-style:italic;font-size:1rem;"></p>
+    <p id="quoteAuthor" style="margin-top:8px;color:var(--text-muted);text-align:right;"></p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+    // Set today's date
+    const now = new Date();
+    const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    document.getElementById('todayDate').textContent =
+        `Today is ${weekdays[now.getDay()]}, ${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+
+    // Fetch overview data
+    try {
+        const overview = await API.getOverview();
+        if (overview.success) {
+            const d = overview.data || overview;
+            document.getElementById('statTotal').textContent = d.total_graded || 0;
+            document.getElementById('statAccuracy').textContent = (d.accuracy_rate != null ? d.accuracy_rate + '%' : '--');
+            document.getElementById('statWrong').textContent = d.wrong_count ?? '--';
+            document.getElementById('statPending').textContent = d.pending_review ?? '--';
+
+            // Render recent records (recent_sessions is at top level, not in data)
+            const records = overview.recent_sessions || d.recent_sessions || [];
+            const container = document.getElementById('recentRecords');
+            if (records.length > 0) {
+                container.innerHTML = records.slice(0, 5).map(r => {
+                    const scoreClass = (r.score >= 90) ? 'text-success' : (r.score >= 60 ? 'text-warning' : 'text-danger');
+                    const scoreDisplay = r.score != null ? r.score + '%' : '--';
+                    let statusBadge = '';
+                    if (r.status === 'completed') {
+                        statusBadge = '<span class="badge badge-success">Completed</span>';
+                    } else if (r.status === 'pending') {
+                        statusBadge = '<span class="badge badge-warning">Pending</span>';
+                    }
+                    return `<a href="/grading?session=${r.id || ''}" class="record-item">
+                        <span class="record-date">${formatDate(r.created_at)}</span>
+                        <span class="record-subject">${r.subject || 'General'}</span>
+                        <span class="record-score ${scoreClass}">${scoreDisplay}</span>
+                        ${statusBadge}
+                    </a>`;
+                }).join('');
+            }
+        }
+    } catch (err) {
+        console.error('Failed to load overview:', err);
+        // Stats remain as placeholder "--" which is fine for initial state
+    }
+
+    // Daily quote
+    const quotes = [
+        {text:'Learning without thought is labor lost; thought without learning is perilous.', author:'— Confucius'},
+        {text:'Genius is one percent inspiration and ninety-nine percent perspiration.', author:'— Thomas Edison'},
+        {text:'Learn from yesterday, live for today, hope for tomorrow. The important thing is not to stop questioning.', author:'— Albert Einstein'},
+        {text:'A journey of a thousand miles begins with a single step.', author:'— Xunzi'},
+        {text:'The roots of education are bitter, but the fruit is sweet.', author:'— Aristotle'},
+        {text:'Repetition is the mother of learning.', author:'— Joseph Dietzgen'},
+        {text:'Real knowledge is to know the extent of one\'s ignorance.', author:'— Confucius'},
+        {text:'Imagination is more important than knowledge.', author:'— Albert Einstein'},
+        {text:'There is no royal road to learning; diligence is the only path.', author:'— Han Yu'},
+        {text:'Reviewing what you have learned and gaining new insights makes you a worthy teacher.', author:'— Confucius'},
+    ];
+    const q = quotes[Math.floor(Math.random() * quotes.length)];
+    document.getElementById('quoteText').textContent = '「' + q.text + '」';
+    document.getElementById('quoteAuthor').textContent = q.author;
+});
+</script>
+{% endblock %}

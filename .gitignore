@@ -1,0 +1,33 @@
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+venv/
+.venv/
+env/
+
+# ---- Environment & Secrets (Important: do not commit) ----
+.env
+*.env.local
+
+# ---- Runtime Data (Important: do not commit) ----
+instance/
+*.db
+*.sqlite
+*.sqlite3
+uploads/
+!uploads/.gitkeep
+
+# ---- Claude Code / IDE ----
+.claude/
+.idea/
+.vscode/
+*.swp
+
+# ---- OS ----
+.DS_Store
+Thumbs.db
+
+# ---- Runtime Logs ----
+_run.log
+_run.err
